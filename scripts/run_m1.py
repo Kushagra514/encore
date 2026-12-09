@@ -28,8 +28,8 @@ from encore.models import ALS, PersonalPopularity, Popularity  # noqa: E402
 K = 100
 KS = (10, 100)
 TUNE_METRIC = "ndcg@100"  # Yambda tunes on NDCG@100
-POP_WINDOWS = [0, 0.5, 1, 2, 3, 6, 12, 24]
-ALS_GRID = {"factors": [64, 128], "regularization": [0.01, 0.1], "alpha": [1.0, 10.0]}
+POP_WINDOWS = [0, 0.5, 1, 2, 3, 6, 12, 24, 72, 168, 720]  # Yambda stops at 24 h; repeat behaviour may want longer
+ALS_GRID = {"factors": [64, 128, 256], "regularization": [0.01], "alpha": [3.0, 10.0, 30.0]}  # smoke run: reg made no difference, alpha/factors wanted more
 ALS_ITERS = 15
 SEEDS = [0, 1, 2, 3, 4]
 
