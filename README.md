@@ -30,6 +30,24 @@ Not downloaded: `embeddings.parquet` (13.8 GB audio embeddings; does not fit the
 "Stacked for later"), `multi_event.parquet` (same events as above, merged), the 500M/5B variants.
 `scripts/download.sh` reproduces the download.
 
+### What the data looks like (`scripts/profile_data.py` → `reports/data_profile.json`)
+
+| | listen+ task | like task |
+|---|---:|---:|
+| events (all 300 days) | 29.4M (63% of 46.5M listens reach ≥50% played) | 0.88M |
+| users / items | 9,209 / 631,003 | 8,283 / 181,304 |
+| events per user, median (p90) | 1,798 (8,114) | 44 (270) |
+| items seen once | 32% | 54% |
+| share of events on the top 1% of items | 43% | 24% |
+| test day: events / users | 157,695 / 4,599 | 4,200 / 1,301 |
+| test targets the user already had in train | **68%** | 3% |
+| test targets whose item exists in train | 98.8% | 87.0% |
+
+Two things follow. For listens, most of "tomorrow" is replay, so a model that just repeats the user's
+own favourites is the real bar, not global popularity: it was added as a baseline. For likes, almost
+every target is new to the user, so a different model is needed for each task. Also, the like
+test day has only 1,301 users, so its confidence intervals will be wide.
+
 ## Evaluation protocol (matches Yambda's benchmark code)
 
 - **Split.** `TEST_TIMESTAMP = 26,000,000 − 86,400` s. Test = every event at or after it (1 day).
@@ -50,7 +68,8 @@ Not downloaded: `embeddings.parquet` (13.8 GB audio embeddings; does not fit the
 
 | Tier | Model | Why it's here |
 |---|---|---|
-| B0 | Global popularity, time-decayed (decay window tuned on validation) | the bar to beat; strong in music |
+| B0 | Global popularity, time-decayed (decay window tuned on validation) | the protocol's reference baseline |
+| B0′ | Personal popularity: the user's own most-played tracks, time-decayed, backfilled with B0 | 68% of listen+ targets are replays, so this is the real bar |
 | B1 | Implicit ALS (`implicit` library, CPU) | classic matrix factorisation |
 | B2 | Item-kNN or EASE on the top-N item catalogue | strong non-neural baseline in recent recsys papers |
 | M1 | SASRec (self-attention over the user's last listens) | the main model; trained only if it fits the CPU/RAM budget |
@@ -78,10 +97,42 @@ data/          raw parquet + cached splits (git-ignored)
 |---|---|---|
 | Scope + README plan | done | this file |
 | Data download | done | 5 files, 380 MB |
-| Data profile | – | |
-| M1: loader, temporal split, metrics, popularity, ALS | – | |
+| Data profile | done | table above; peak 0.77 GB |
+| M1: loader, temporal split, metrics, popularity, personal popularity, ALS | queued | code + 10 unit tests done; 500-user smoke run passed (0.46 GB peak); full run queued as `encore-m1`, starts when Downshift finishes |
 | M2: item-kNN / EASE, paired bootstrap table | – | |
 | M3: SASRec | – | |
+
+## Morning summary (2026-12-10, written overnight)
+
+**Decided**
+- Yambda-50M flat files only (380 MB). Evaluation copies Yambda's own benchmark code: global
+  temporal split, 30-min gap, 1-day validation for tuning, 1-day test, NDCG/Recall/Coverage with their
+  fixed definitions, seen items not filtered. 5 seeds for stochastic models; user-level bootstrap CIs;
+  paired bootstrap for model gaps.
+- `implicit` ALS on CPU in a Python 3.12 venv (Python 3.14 has no `implicit` wheels).
+- Added **personal popularity** after the profile showed 68% of test listens are replays.
+  On the 500-user smoke sample it scored NDCG@10 ≈ 0.21 vs ≈ 0.02 for both global popularity and ALS
+  (sample numbers only, 230 users; full numbers will come from `reports/m1/summary.md`).
+- Grids widened after the smoke run hit their edges: decay window up to 30 days; ALS factors
+  {64,128,256} × alpha {3,10,30}, regularization 0.01 (it made no difference on the sample), 15 iterations.
+
+**Not done / needs you**
+- The GitHub repo `Kushagra514/encore` is **not created yet**: the overnight session was not permitted
+  to create a public repo. All commits are local on `main`. To publish:
+  `gh repo create Kushagra514/encore --public --source ~/encore --push`
+- Milestone 1 has not run on the full data yet. It is queued behind `downshift-pipeline`
+  (`systemctl --user status encore-m1`, log `logs/m1.log`). If the desktop crashed overnight, restart it;
+  finished steps are skipped:
+  `systemd-run --user --unit=encore-m1 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m1.sh`
+
+**Stacked for later**
+1. Paste `reports/m1/summary.md` into this README and check its numbers against the Yambda paper's 50M table.
+2. M2: EASE / item-kNN on the top-N items (the full 631k-item EASE is impossible in RAM), and a
+   "replay + ALS" blend for listens (personal history first, model for the new-track slots).
+3. A *likes* variant that filters already-liked items (3% re-like rate), reported separately from the protocol number.
+4. M3: SASRec on CPU (last 200 listens per user, ~630k-item softmax → sampled softmax or
+   restricted catalogue); check memory with a 500-user run first.
+5. Use dislikes/unlikes as negatives; audio embeddings (13.8 GB file) only via a streamed top-N-item subset.
 
 ## Limitations (known up front)
 
