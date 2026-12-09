@@ -33,6 +33,43 @@ class Popularity:
         return np.broadcast_to(self.order[:k], (len(uids), k)).copy()
 
 
+class PersonalPopularity:
+    """The user's own most-played tracks (time-decayed counts), backfilled with global popularity.
+
+    About 68% of test-day listen+ events are re-listens of a track the user played in train, so this
+    "repeat" baseline is the honest bar for any personalised model on this dataset.
+    """
+
+    def __init__(self, window_hours: float = 0.0):
+        self.window_hours = window_hours
+
+    def fit(self, train: pl.DataFrame) -> "PersonalPopularity":
+        self.glob = Popularity(self.window_hours).fit(train)
+        t_max = train["timestamp"].max()
+        if self.window_hours == 0:
+            w = pl.lit(1.0)
+        else:
+            w = (np.log(0.9) * (t_max - pl.col("timestamp")).cast(pl.Float64) / (self.window_hours * 3600)).exp()
+        s = (train.group_by("uid", "item_id").agg(w.sum().alias("score"))
+             .sort(["uid", "score", "item_id"], descending=[False, True, False])
+             .group_by("uid", maintain_order=True).head(200)
+             .group_by("uid", maintain_order=True).agg("item_id"))
+        self.hist = dict(zip(s["uid"].to_list(), s["item_id"].to_list()))
+        self.n_items = self.glob.n_items
+        return self
+
+    def rank(self, uids: np.ndarray, k: int) -> np.ndarray:
+        fill = self.glob.order[: 2 * k]
+        out = np.empty((len(uids), k), dtype=np.int64)
+        for i, u in enumerate(uids):
+            own = self.hist.get(int(u), [])[:k]
+            if len(own) < k:
+                own_set = set(own)
+                own = own + [x for x in fill if x not in own_set][: k - len(own)]
+            out[i] = own
+        return out
+
+
 class Indexer:
     """Dense 0..n-1 ids for users and items seen in train."""
 
@@ -80,7 +117,7 @@ class ALS:
         self.n_items = len(self.idx.items)
         return self
 
-    def rank(self, uids: np.ndarray, k: int, batch: int = 512) -> np.ndarray:
+    def rank(self, uids: np.ndarray, k: int, batch: int = 64) -> np.ndarray:
         rows = self.idx.u(uids)
         out = np.empty((len(uids), k), dtype=np.int64)
         for s in range(0, len(rows), batch):

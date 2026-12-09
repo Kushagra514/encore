@@ -91,3 +91,12 @@ def test_indexer_matrix_log_weights():
     X = ix.matrix(df, "log").toarray()
     assert X.shape == (2, 2)
     assert X[0, 0] == pytest.approx(1 + np.log(2)) and X[1, 1] == 1
+
+
+def test_personal_popularity_own_history_then_backfill():
+    from encore.models import PersonalPopularity
+    df = pl.DataFrame({"uid": [1, 1, 1, 2, 2, 2], "item_id": [5, 5, 6, 7, 7, 7], "timestamp": [0, 1, 2, 3, 4, 5]})
+    m = PersonalPopularity(0).fit(df)
+    r = m.rank(np.array([1, 2]), 3)
+    assert list(r[0]) == [5, 6, 7]  # own items by count, then global top (7) as backfill
+    assert list(r[1][:1]) == [7] and len(set(r[1])) == 3
