@@ -1,0 +1,144 @@
+{
+  "files": {
+    "listens": {
+      "events": 46467212,
+      "users": 9238,
+      "items": 877168,
+      "t_min": 0,
+      "t_max": 26000000,
+      "organic_share": 0.5165719217240751,
+      "days_spanned": 300.9259259259259
+    },
+    "likes": {
+      "events": 881456,
+      "users": 8283,
+      "items": 181304,
+      "t_min": 80,
+      "t_max": 25999970,
+      "organic_share": 0.5697402933328493,
+      "days_spanned": 300.9246527777778
+    },
+    "dislikes": {
+      "events": 107776,
+      "users": 5951,
+      "items": 53413,
+      "t_min": 75,
+      "t_max": 25999945,
+      "organic_share": 0.5194848574821853,
+      "days_spanned": 300.9244212962963
+    },
+    "unlikes": {
+      "events": 312972,
+      "users": 6406,
+      "items": 117953,
+      "t_min": 250,
+      "t_max": 25999945,
+      "organic_share": 0.9471805784543026,
+      "days_spanned": 300.9223958333333
+    },
+    "undislikes": {
+      "events": 21033,
+      "users": 2911,
+      "items": 15399,
+      "t_min": 15950,
+      "t_max": 25993175,
+      "organic_share": 0.8895069652450911,
+      "days_spanned": 300.6623263888889
+    }
+  },
+  "listens_extra": {
+    "listen_plus_share": 0.6335494800075373,
+    "played_ratio_median": 100.0
+  },
+  "constants": {
+    "test_timestamp": 25913600,
+    "gap_s": 1800,
+    "val_size_s": 86400
+  },
+  "listens": {
+    "events": 29439278,
+    "users": 9209,
+    "items": 631003,
+    "events_per_user": {
+      "p10": 133.0,
+      "p50": 1798.0,
+      "p90": 8114.0,
+      "p99": 17304.0,
+      "max": 26959.0
+    },
+    "events_per_item": {
+      "p10": 1.0,
+      "p50": 3.0,
+      "p90": 66.0,
+      "p99": 831.0,
+      "max": 28268.0
+    },
+    "items_with_1_event_share": 0.3167164022991967,
+    "top1pct_items_event_share": 0.43452658723491794,
+    "val": {
+      "train_end": 25823600,
+      "train_events": 29135186,
+      "train_users": 9207,
+      "train_items": 627648,
+      "eval_events": 143557,
+      "eval_users": 4627,
+      "eval_distinct_user_item": 127289,
+      "eval_targets_seen_by_user_in_train_share": 0.6865983546605181,
+      "eval_targets_item_in_train_share": 0.9865697945763704
+    },
+    "test": {
+      "train_end": 25911800,
+      "train_events": 29280230,
+      "train_users": 9208,
+      "train_items": 629298,
+      "eval_events": 157695,
+      "eval_users": 4599,
+      "eval_distinct_user_item": 127833,
+      "eval_targets_seen_by_user_in_train_share": 0.6831288246298234,
+      "eval_targets_item_in_train_share": 0.987596309331304
+    }
+  },
+  "likes": {
+    "events": 881456,
+    "users": 8283,
+    "items": 181304,
+    "events_per_user": {
+      "p10": 2.0,
+      "p50": 44.0,
+      "p90": 270.0,
+      "p99": 846.0,
+      "max": 8697.0
+    },
+    "events_per_item": {
+      "p10": 1.0,
+      "p50": 1.0,
+      "p90": 9.0,
+      "p99": 61.0,
+      "max": 831.0
+    },
+    "items_with_1_event_share": 0.5419295768433129,
+    "top1pct_items_event_share": 0.24165585122796826,
+    "val": {
+      "train_end": 25823600,
+      "train_events": 872573,
+      "train_users": 8269,
+      "train_items": 180239,
+      "eval_events": 4507,
+      "eval_users": 1253,
+      "eval_distinct_user_item": 4435,
+      "eval_targets_seen_by_user_in_train_share": 0.021965830929664965,
+      "eval_targets_item_in_train_share": 0.8815176392278677
+    },
+    "test": {
+      "train_end": 25911800,
+      "train_events": 877125,
+      "train_users": 8273,
+      "train_items": 180766,
+      "eval_events": 4200,
+      "eval_users": 1301,
+      "eval_distinct_user_item": 4150,
+      "eval_targets_seen_by_user_in_train_share": 0.030238095238095238,
+      "eval_targets_item_in_train_share": 0.8704761904761905
+    }
+  }
+}
