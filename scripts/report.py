@@ -72,8 +72,8 @@ def main():
         ref_pu = per_user(ref[0], task, ref[1])
         first = load(ref[0], task, ref[1])
         lines += [f"## {task} ({first['n_eval_users']:,} test users)", "",
-                  "| model | seeds | " + " | ".join(METRICS) + f" | Δ NDCG@10 vs {LABELS[REFERENCE[task]]} |",
-                  "|---|---|" + "---|" * len(METRICS) + "---|"]
+                  "| model | seeds | " + " | ".join(METRICS) + f" | Δ NDCG@10 vs {LABELS[REFERENCE[task]]} | Δ NDCG@100 |",
+                  "|---|---|" + "---|" * len(METRICS) + "---|---|"]
         order = sorted(runs, key=lambda k: (k.endswith("seenfilter"), list(LABELS).index(k) if k in LABELS else 99))
         for model in order:
             rs = [load(m, task, n) for m, n in runs[model]]
