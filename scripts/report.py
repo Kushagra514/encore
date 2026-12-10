@@ -63,7 +63,7 @@ def main():
              "Mean over test users with a 95% bootstrap CI over users in brackets. Models trained with several "
              "seeds show mean ± sd over seeds (CI from seed 0). Coverage is the share of train items that appear "
              "in anyone's top-k. † = already-seen items removed, which the Yambda protocol does not do; "
-             "reported separately.", ""]
+             "reported separately. Δ columns: paired bootstrap over the same test users (seed 0 for seeded models).", ""]
     for task in ("listens", "likes"):
         runs = collect(task)
         if not runs:
@@ -85,12 +85,15 @@ def main():
                     c += f" [{rs[0]['metrics'][met]['ci_low']:.4f}, {rs[0]['metrics'][met]['ci_high']:.4f}]"
                 cells.append(c)
             if model == REFERENCE[task]:
-                delta = "reference"
+                delta = "reference | reference"
             else:
                 pu = per_user(runs[model][0][0], task, runs[model][0][1])
                 assert (pu["uids"] == ref_pu["uids"]).all()
-                pb = paired_bootstrap(pu["ndcg@10"], ref_pu["ndcg@10"])
-                delta = f"{pb['diff']:+.4f} [{pb['ci_low']:+.4f}, {pb['ci_high']:+.4f}]"
+                ds = []
+                for met in ("ndcg@10", "ndcg@100"):
+                    pb = paired_bootstrap(pu[met], ref_pu[met])
+                    ds.append(f"{pb['diff']:+.4f} [{pb['ci_low']:+.4f}, {pb['ci_high']:+.4f}]")
+                delta = " | ".join(ds)
             lines.append(f"| {LABELS.get(model, model)} | {len(rs)} | " + " | ".join(cells) + f" | {delta} |")
         chosen = []
         for m in MILESTONES:
