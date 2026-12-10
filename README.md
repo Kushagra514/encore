@@ -179,8 +179,7 @@ data/, artifacts/, logs/   raw parquet, per-user metric arrays + rankings, logs 
 - EASE capped at 15k items by GPU memory; grids widened twice when the chosen value sat on an edge.
 
 **Needs you**
-- The GitHub repo `Kushagra514/encore` is **not created**: the session was not permitted to create a public
-  repo. All commits are local on `main`. To publish: `gh repo create Kushagra514/encore --public --source ~/encore --push`
+- Nothing blocking. The repo is public at https://github.com/Kushagra514/encore (created on your go-ahead in the morning).
 - If the desktop crashed, resume milestones 2–3 with (finished steps are skipped):
   `systemd-run --user --unit=encore-m23 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m2_m3.sh`
 
