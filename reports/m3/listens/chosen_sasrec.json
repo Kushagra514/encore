@@ -1,0 +1,1 @@
+{"d": 128, "epochs": 18, "val_ndcg@100": 0.1563994416740167, "min_count": 3, "max_len": 200, "batch": 128, "n_neg": 4096, "lr": 0.001, "max_epochs": 20}
