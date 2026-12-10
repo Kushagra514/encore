@@ -7,3 +7,4 @@ __pycache__/
 artifacts/
 reports/m1_quick/
 .venv-gpu/
+reports/m3_quick/
