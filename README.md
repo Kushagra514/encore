@@ -7,8 +7,8 @@ last day, test on the last day), so no model ever sees the future.
 The question: on real streaming logs, how much does each step up in model complexity buy over
 "just recommend what is popular right now", and how sure can we be about the gap?
 
-> Status: milestones 1–3 done (baselines, EASE + blends, SASRec). All numbers below come from finished runs;
-> full tables with every metric are in [`reports/results.md`](reports/results.md).
+> All numbers below come from finished runs; full tables with every metric are in
+> [`reports/results.md`](reports/results.md).
 
 ## Data
 
@@ -23,9 +23,9 @@ stored in `data/raw/yambda/`, not committed):
 |---|---:|---|
 | `flat/50m/listens.parquet` | 369.1 MB | training signal, *listen+* targets |
 | `flat/50m/likes.parquet` | 7.2 MB | *like* targets, extra signal |
-| `flat/50m/dislikes.parquet` | 1.0 MB | negative feedback (later milestone) |
-| `flat/50m/unlikes.parquet` | 2.2 MB | to cancel likes (later milestone) |
-| `flat/50m/undislikes.parquet` | 0.2 MB | to cancel dislikes (later milestone) |
+| `flat/50m/dislikes.parquet` | 1.0 MB | negative feedback (not used) |
+| `flat/50m/unlikes.parquet` | 2.2 MB | to cancel likes (not used) |
+| `flat/50m/undislikes.parquet` | 0.2 MB | to cancel dislikes (not used) |
 
 Not downloaded: `embeddings.parquet` (13.8 GB audio embeddings; does not fit the RAM budget, see
 "Stacked for later"), `multi_event.parquet` (same events as above, merged), the 500M/5B variants.
@@ -167,37 +167,6 @@ tests/         unit tests: split boundaries, metric values on hand-made cases, m
 reports/       results JSON per run, results.md, data profile, paper check (committed)
 data/, artifacts/, logs/   raw parquet, per-user metric arrays + rankings, logs (git-ignored)
 ```
-
-## Status
-
-| Milestone | State | Notes |
-|---|---|---|
-| Scope, download, profile | done | 380 MB; profile peak 0.77 GB |
-| M1: split, metrics, popularity, replay, ALS | done | `reports/m1/`; baselines match the paper |
-| M2: EASE, wider ALS grid, replay blends, seen-filtered likes | done | `reports/m2/` |
-| M3: SASRec (GPU), replay + SASRec blend | done | `reports/m3/`; ~110–150 s/epoch on listen+, peak RSS 4.0 GB |
-
-## Morning summary (2026-12-10)
-
-**Decided overnight**
-- Yambda-50M flat files only; evaluation copied from Yambda's benchmark code (global temporal split, 30-min gap,
-  1-day validation, 1-day test; NDCG/Recall/Coverage with their fixed definitions; seen items not filtered).
-- Added the replay baseline after the profile; it turned out to be the headline result.
-- ALS on CPU (`implicit`, Python 3.12 venv); EASE and SASRec on the GPU once it came back (the Downshift
-  session reported the driver working after 05:30).
-- EASE capped at 15k items by GPU memory; grids widened twice when the chosen value sat on an edge.
-
-**Needs you**
-- Nothing blocking. The repo is public at https://github.com/Kushagra514/encore (created on your go-ahead in the morning).
-- If the desktop crashed, resume milestones 2–3 with (finished steps are skipped):
-  `systemd-run --user --unit=encore-m23 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m2_m3.sh`
-
-**Stacked for later**
-1. SASRec with the seen filter on likes; a wider SASRec grid (d=128 was the top of {64, 128}; more layers, longer context).
-2. Item-kNN (the paper's best 50M baseline) for a like-for-like comparison with EASE.
-3. Tune ALS/EASE past their grid edges (ALS > 512 factors; EASE > 15k items needs a CPU solve or float16).
-4. A second test day (shift the split back one day) to see day-to-day variance, which the user bootstrap ignores.
-5. Dislikes/unlikes as negatives; audio embeddings (13.8 GB) via a streamed top-N-item subset.
 
 ## Limitations
 
