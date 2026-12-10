@@ -7,7 +7,7 @@ last day, test on the last day), so no model ever sees the future.
 The question: on real streaming logs, how much does each step up in model complexity buy over
 "just recommend what is popular right now", and how sure can we be about the gap?
 
-> Status: milestones 1–2 done, SASRec (milestone 3) training. All numbers below come from finished runs;
+> Status: milestones 1–3 done (baselines, EASE + blends, SASRec). All numbers below come from finished runs;
 > full tables with every metric are in [`reports/results.md`](reports/results.md).
 
 ## Data
@@ -78,7 +78,7 @@ test day has only 1,301 users, so its confidence intervals will be wide.
 
 ## Results (test day)
 
-Mean over test users, 95% bootstrap CI over users. Seeded models: mean ± sd over 5 seeds. "Δ vs ref" is a
+Mean over test users, 95% bootstrap CI over users. Seeded models: mean ± sd over seeds (ALS 5, SASRec 3). "Δ vs ref" is a
 paired bootstrap over the same users (the reference is replay for listen+, popularity for like).
 
 ### listen+ (4,599 test users)
@@ -90,7 +90,8 @@ paired bootstrap over the same users (the reference is replay for listen+, popul
 | EASE (15k items, λ=100) | 0.0975 [0.0922, 0.1024] | 0.1276 [0.1233, 0.1319] | 0.1894 | 0.0238 | −0.088 |
 | **Replay** (decayed, 24 h) | **0.2108** [0.2022, 0.2190] | 0.2158 [0.2085, 0.2230] | 0.2688 | 0.2570 | reference |
 | Replay + EASE (70 replay slots) | 0.2108 (same top-10) | **0.2207** [0.2135, 0.2275] | **0.2800** | 0.2115 | **+0.0049 [+0.0038, +0.0059]** |
-| SASRec | training | | | | |
+| SASRec (d=128, 18 epochs), 3 seeds | 0.1373 ± 0.0003 | 0.1569 ± 0.0005 | 0.2141 | 0.2048 | −0.059 |
+| Replay + SASRec (70 replay slots) | 0.2108 (same top-10) | 0.2202 [0.2133, 0.2270] | **0.2812** | 0.2496 | +0.0043 [+0.0032, +0.0053] |
 
 ### like (1,301 test users)
 
@@ -101,6 +102,7 @@ paired bootstrap over the same users (the reference is replay for listen+, popul
 | ALS, 5 seeds | 0.0071 ± 0.0006 | 0.0194 ± 0.0008 | 0.0627 | 0.1363 | −0.0146 [−0.0218, −0.0076] |
 | EASE (10k items) | 0.0069 [0.0041, 0.0103] | 0.0194 | 0.0651 | 0.0540 | −0.0157 [−0.0230, −0.0090] |
 | EASE, already-liked removed † | 0.0084 | 0.0227 | 0.0722 | 0.0509 | −0.0142 [−0.0215, −0.0073] |
+| SASRec (d=128, 12 epochs), 3 seeds | 0.0128 ± 0.0011 | 0.0256 ± 0.0014 | 0.0747 | 0.2599 | −0.0110 [−0.0184, −0.0034] |
 
 † Not part of the Yambda protocol; shown because only 3% of test likes are re-likes.
 
@@ -108,7 +110,8 @@ paired bootstrap over the same users (the reference is replay for listen+, popul
 
 Yes, for the baselines both share ([`reports/paper_check.md`](reports/paper_check.md), paper v2 Tables 6–7):
 decayed popularity on listen+ gets NDCG@10 0.0250 here vs 0.0260 in the paper, and ALS gets 0.0381 (M1 grid)
-vs 0.0407. The paper's best 50M listen+ model is ItemKNN at 0.0781, and its (untuned) SASRec gets 0.0748.
+vs 0.0407. The paper's best 50M listen+ model is ItemKNN at 0.0781, and its SASRec gets 0.0748; the SASRec here
+gets 0.1373 (sampled softmax with 4,096 logQ-corrected negatives, 200-event context, d tuned on validation).
 
 ### What the results say
 
@@ -121,9 +124,15 @@ vs 0.0407. The paper's best 50M listen+ model is ItemKNN at 0.0781, and its (unt
    the top-10 is unchanged because validation chose ≥ 10 replay slots.
 3. **On like, nothing beats time-decayed global popularity.** With 1,301 test users and 3% re-likes, ALS and
    EASE are significantly worse at NDCG@10; removing already-liked tracks helps EASE a little but not enough.
-4. ALS and EASE both chose values at the edge of their grids (ALS: most factors, smallest alpha; EASE: smallest
-   λ and largest item set the GPU allows), so both are probably slightly under-tuned. That does not change
-   the ordering: the gaps to replay are 10–30× the plausible tuning headroom.
+4. **SASRec is the best learned model but still loses to replay.** On listen+ it beats EASE by +0.040 NDCG@10
+   (CIs far apart) and is stable across seeds (sd 0.0003), yet sits 0.074 below replay. As a filler behind
+   the replay list it adds +0.0043 NDCG@100, the same as EASE within noise (0.2202 vs 0.2207) but with
+   higher coverage (0.25 vs 0.21 of items). On like it is the best learned model at
+   NDCG@100 (0.0256) but still below popularity at NDCG@10 (paired CI excludes zero).
+5. All three learned models chose values at the edge of their grids (ALS: most factors, smallest alpha;
+   EASE: smallest λ and largest item set the GPU allows; SASRec: d=128, the larger of two), so all are probably
+   slightly under-tuned. That does not change the ordering: the gaps to replay are several times the
+   plausible tuning headroom.
 
 ## Constraints
 
@@ -166,7 +175,7 @@ data/, artifacts/, logs/   raw parquet, per-user metric arrays + rankings, logs 
 | Scope, download, profile | done | 380 MB; profile peak 0.77 GB |
 | M1: split, metrics, popularity, replay, ALS | done | `reports/m1/`; baselines match the paper |
 | M2: EASE, wider ALS grid, replay blends, seen-filtered likes | done | `reports/m2/` |
-| M3: SASRec (GPU) | running | `encore-m23` service, log `logs/m23.log`; ~110 s/epoch on listen+ |
+| M3: SASRec (GPU), replay + SASRec blend | done | `reports/m3/`; ~110–150 s/epoch on listen+, peak RSS 4.0 GB |
 
 ## Morning summary (2026-12-10)
 
@@ -184,7 +193,7 @@ data/, artifacts/, logs/   raw parquet, per-user metric arrays + rankings, logs 
   `systemd-run --user --unit=encore-m23 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m2_m3.sh`
 
 **Stacked for later**
-1. SASRec + replay blend, and SASRec with the seen filter on likes (once M3 finishes).
+1. SASRec with the seen filter on likes; a wider SASRec grid (d=128 was the top of {64, 128}; more layers, longer context).
 2. Item-kNN (the paper's best 50M baseline) for a like-for-like comparison with EASE.
 3. Tune ALS/EASE past their grid edges (ALS > 512 factors; EASE > 15k items needs a CPU solve or float16).
 4. A second test day (shift the split back one day) to see day-to-day variance, which the user bootstrap ignores.
