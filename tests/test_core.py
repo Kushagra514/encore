@@ -116,7 +116,7 @@ def test_replay_blend_and_seen_filter():
     df = pl.DataFrame({"uid": [1, 1, 1, 2, 2, 2, 2], "item_id": [5, 5, 6, 7, 7, 8, 9], "timestamp": range(7)})
     b = ReplayBlend(PersonalPopularity(0), Popularity(0), n_replay=1).fit(df)
     assert list(b.rank(np.array([1]), 3)[0]) == [5, 7, 6]  # own top-1, then global order minus duplicates
-    f = SeenFilter(Popularity(0), overfetch=5).fit(df)
+    f = SeenFilter(Popularity(0)).fit(df)
     assert list(f.rank(np.array([1]), 2)[0]) == [7, 8]
 
 

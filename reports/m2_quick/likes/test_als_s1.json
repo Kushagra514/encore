@@ -1,0 +1,36 @@
+{
+  "task": "likes",
+  "stage": "test",
+  "name": "test_als_s1",
+  "fit_seconds": 0.9,
+  "n_eval_users": 85,
+  "n_items_rankable": 30895,
+  "metrics": {
+    "ndcg@10": {
+      "mean": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0
+    },
+    "recall@10": {
+      "mean": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0
+    },
+    "ndcg@100": {
+      "mean": 0.011251955387192758,
+      "ci_low": 0.0029888869126142893,
+      "ci_high": 0.021681957268484594
+    },
+    "recall@100": {
+      "mean": 0.04764705882352941,
+      "ci_low": 0.011764705882352941,
+      "ci_high": 0.09470588235294118
+    },
+    "coverage@10": {
+      "mean": 0.06538274801747855
+    },
+    "coverage@100": {
+      "mean": 0.4201650752548956
+    }
+  }
+}

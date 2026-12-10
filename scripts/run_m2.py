@@ -23,8 +23,8 @@ M1 = ROOT / "reports" / "m1"
 ALS_EXTRA = {"listens": [dict(factors=f, regularization=0.01, alpha=a) for f, a in
                          ((256, 1.0), (512, 1.0), (512, 3.0))],
              "likes": [dict(factors=f, regularization=0.01, alpha=a) for f, a in ((32, 30.0), (64, 100.0))]}
-EASE_GRID = [(n, lam) for n in (10000, 20000) for lam in (100.0, 500.0, 2000.0)]
-N_REPLAY = [10, 20, 30, 50, 70, 90]
+EASE_GRID = [(n, lam) for n in (10000, 15000) for lam in (100.0, 500.0, 2000.0)]  # 20k items needs ~4.5 GB for the inverse: does not fit the 6 GB GPU
+N_REPLAY = [3, 5, 10, 20, 30, 50, 70, 90]  # < 10 lets the base model change the top-10
 
 
 def tag(c):
@@ -74,7 +74,7 @@ def part_blend(R: Runner, task: str):
     w = m1_chosen(task)["ppop_window_hours"]
     als_tag = tag(json.loads((R.rep / task / "chosen_als.json").read_text()))
     bases = {"als": {"val": f"val_als_{als_tag}", "test": "test_als_s0"},
-             "ease": {"val": "val_ease_n{n}_l{lam:g}".format(**json.loads((R.rep / task / "chosen_ease.json").read_text())),
+             "ease": {"val": "val_ease_n{n_top}_l{lam:g}".format(**json.loads((R.rep / task / "chosen_ease.json").read_text())),
                       "test": "test_ease"}}
     for b, names in bases.items():
         def mk(stage, n):

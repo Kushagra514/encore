@@ -1,0 +1,47 @@
+{
+  "task": "likes",
+  "stage": "test",
+  "name": "test_sasrec_s1",
+  "fit_seconds": 0.4,
+  "n_eval_users": 85,
+  "n_items_rankable": 30895,
+  "config": {
+    "d": 128,
+    "epochs": 2,
+    "val_ndcg@100": 0.002494114635427284,
+    "min_count": 2,
+    "max_len": 100,
+    "batch": 128,
+    "n_neg": 4096,
+    "lr": 0.001,
+    "max_epochs": 30
+  },
+  "metrics": {
+    "ndcg@10": {
+      "mean": 0.007213496385475981,
+      "ci_low": 0.0,
+      "ci_high": 0.021640489156427942
+    },
+    "recall@10": {
+      "mean": 0.0058823529411764705,
+      "ci_low": 0.0,
+      "ci_high": 0.01764705882352941
+    },
+    "ndcg@100": {
+      "mean": 0.007213496385475981,
+      "ci_low": 0.0,
+      "ci_high": 0.021640489156427942
+    },
+    "recall@100": {
+      "mean": 0.0058823529411764705,
+      "ci_low": 0.0,
+      "ci_high": 0.01764705882352941
+    },
+    "coverage@10": {
+      "mean": 0.025020229810648973
+    },
+    "coverage@100": {
+      "mean": 0.07363651076225927
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "task": "likes",
+  "stage": "test",
+  "name": "test_pop_seenfilter",
+  "fit_seconds": 0.0,
+  "n_eval_users": 85,
+  "n_items_rankable": 30895,
+  "metrics": {
+    "ndcg@10": {
+      "mean": 0.01853665184768219,
+      "ci_low": 0.0,
+      "ci_high": 0.04758698980089109
+    },
+    "recall@10": {
+      "mean": 0.017366946778711482,
+      "ci_low": 0.0,
+      "ci_high": 0.04481792717086835
+    },
+    "ndcg@100": {
+      "mean": 0.01853665184768219,
+      "ci_low": 0.0,
+      "ci_high": 0.04758698980089109
+    },
+    "recall@100": {
+      "mean": 0.017366946778711482,
+      "ci_low": 0.0,
+      "ci_high": 0.04481792717086835
+    },
+    "coverage@10": {
+      "mean": 0.00045314775853698007
+    },
+    "coverage@100": {
+      "mean": 0.0036251820682958406
+    }
+  }
+}

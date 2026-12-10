@@ -135,7 +135,7 @@ class EASE:
     Items outside the top set can never be recommended; coverage is still reported against all train items.
     """
 
-    def __init__(self, n_top=20000, lam=500.0, weighting="log", device=None):
+    def __init__(self, n_top=15000, lam=500.0, weighting="log", device=None):
         self.n_top, self.lam, self.weighting, self.device = n_top, lam, weighting, device
 
     def fit(self, train: pl.DataFrame) -> "EASE":
@@ -153,12 +153,16 @@ class EASE:
         v = agg["c"].to_numpy().astype(np.float32)
         v = 1 + np.log(v) if self.weighting == "log" else np.ones_like(v)
         self.X = sp.csr_matrix((v, (r, c)), shape=(len(self.users), len(self.items)), dtype=np.float32)
+        if dev == "cuda":
+            torch.cuda.empty_cache()
         G = torch.from_numpy((self.X.T @ self.X).toarray()).to(dev)
         G.diagonal().add_(self.lam)
-        P = torch.linalg.inv(G)
+        Lc = torch.linalg.cholesky(G)  # G is symmetric positive definite (lambda > 0)
         del G
+        P = torch.cholesky_inverse(Lc)  # inverse needs ~3 n_top^2 floats on the GPU
+        del Lc
         d = P.diagonal().clone()
-        P.div_(-d[None, :])  # in place: peak GPU memory ~2 n_top^2 floats
+        P.div_(-d[None, :])  # in place
         P.diagonal().zero_()
         self.B = P
         self.dev = dev
@@ -221,8 +225,8 @@ class ReplayBlend:
 class SeenFilter:
     """Wraps a model and drops items the user already interacted with in train (non-protocol variant)."""
 
-    def __init__(self, base, overfetch: int = 400):
-        self.base, self.overfetch = base, overfetch
+    def __init__(self, base):
+        self.base = base
 
     def fit(self, train):
         self.base.fit(train)
@@ -231,12 +235,15 @@ class SeenFilter:
         self.n_items = self.base.n_items
         return self
 
-    def rank(self, uids, k):
-        r = self.base.rank(uids, self.overfetch)
+    def rank(self, uids, k, batch: int = 256):
         out = np.empty((len(uids), k), dtype=np.int64)
-        for i, u in enumerate(uids):
-            s = self.seen.get(int(u), set())
-            keep = [x for x in r[i] if x not in s][:k]
-            assert len(keep) == k, "overfetch too small"
-            out[i] = keep
+        for s in range(0, len(uids), batch):  # overfetch by the batch's largest history so k always survive
+            ub = uids[s : s + batch]
+            n = min(k + max(len(self.seen.get(int(u), ())) for u in ub), self.n_items)
+            r = self.base.rank(ub, n)
+            for i, u in enumerate(ub):
+                seen = self.seen.get(int(u), set())
+                keep = [x for x in r[i] if x not in seen][:k]
+                assert len(keep) == k, "not enough unseen items"
+                out[s + i] = keep
         return out
