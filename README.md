@@ -61,7 +61,7 @@ test day has only 1,301 users, so its confidence intervals will be wide.
   filtered out: re-listening is the main behaviour in music, and the paper does not filter them either.
 - **Metrics.** NDCG@{10,100}, Recall@{10,100} (divided by `min(#targets, k)`, as in Yambda's fixed
   code), Coverage@{10,100} (share of the catalogue that appears in anyone's top-k).
-- **Uncertainty.** Each model gets mean ± sd over 5 training seeds (where training is stochastic) and a
+- **Uncertainty.** Each model gets mean ± sd over training seeds where training is stochastic (5 for ALS, 3 for SASRec) and a
   95% bootstrap CI over test users (1,000 resamples). Model-vs-model comparisons use a *paired*
   bootstrap on the per-user metric difference, since all models are scored on the same users.
 
@@ -73,7 +73,7 @@ test day has only 1,301 users, so its confidence intervals will be wide.
 | B0′ | **Personal popularity ("replay")**: the user's own most-played tracks, time-decayed, backfilled with B0 | added after the profile: 68% of listen+ targets are replays |
 | B1 | Implicit ALS (`implicit`, CPU) | grid over factors × alpha, 15 iterations, log-count confidence |
 | B2 | EASE on the 15,000 most-played items (closed form on the GPU) | 20k items needs ~4.5 GB for the inverse, more than the 6 GB card leaves |
-| B3 | Replay + model blend | first *n* slots from replay, the rest from ALS or EASE; *n* tuned on validation |
+| B3 | Replay + model blend | first *n* slots from replay, the rest from ALS, EASE or SASRec; *n* tuned on validation |
 | M1 | SASRec: 2 causal self-attention blocks over the last 200 listen+ events | sampled softmax (4,096 unigram negatives, logQ-corrected); vocabulary = items with ≥ 3 train events (352k of 628k) |
 
 ## Results (test day)
@@ -138,7 +138,7 @@ gets 0.1373 (sampled softmax with 4,096 logQ-corrected negatives, 200-event cont
 
 - RAM: 14 GB total, ~5 GB usable for one job. Every heavy step runs as a `systemd-run --user` unit with
   `MemoryHigh=5G, MemoryMax=6G, MemorySwapMax=0`, one at a time, and is resumable (each result is a file;
-  existing files are skipped; SASRec checkpoints every epoch). Peak RSS so far: 4.3 GB (EASE).
+  existing files are skipped; SASRec checkpoints every epoch). Peak RSS: 4.3 GB (EASE).
 - GPU: RTX 3050 Laptop, 6 GB. Used for EASE and SASRec (`.venv-gpu`, system CUDA torch on Python 3.14);
   ALS runs on CPU in `.venv` (Python 3.12, because `implicit` has no 3.14 wheels).
 
@@ -152,6 +152,7 @@ scripts/download.sh                                   # 380 MB
 .venv-gpu/bin/python scripts/run_m2.py --part ease
 .venv-gpu/bin/python scripts/run_m2.py --part blend
 .venv-gpu/bin/python scripts/run_m3.py                # SASRec
+.venv-gpu/bin/python scripts/run_m3_blend.py          # replay + SASRec blend
 .venv/bin/python scripts/report.py                    # -> reports/results.md
 .venv/bin/python -m pytest                            # 13 tests
 ```
