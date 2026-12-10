@@ -95,7 +95,7 @@ def main():
         chosen = []
         for m in MILESTONES:
             for p in sorted((ROOT / "reports" / m / task).glob("chosen*.json")) if (ROOT / "reports" / m / task).exists() else []:
-                chosen.append(f"- {m}/{p.stem}: `{p.read_text().strip()}`".replace("\n", " "))
+                chosen.append(f"- {m}/{p.stem}: `{json.dumps(json.loads(p.read_text()))}`")
         lines += ["", "Hyperparameters chosen on the validation day:", ""] + chosen + [""]
     (ROOT / "reports" / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))
