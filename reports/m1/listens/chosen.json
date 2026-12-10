@@ -1,0 +1,9 @@
+{
+  "pop_window_hours": 2.0,
+  "ppop_window_hours": 24.0,
+  "als": {
+    "factors": 256,
+    "regularization": 0.01,
+    "alpha": 3.0
+  }
+}
