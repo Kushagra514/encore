@@ -100,3 +100,33 @@ def test_personal_popularity_own_history_then_backfill():
     r = m.rank(np.array([1, 2]), 3)
     assert list(r[0]) == [5, 6, 7]  # own items by count, then global top (7) as backfill
     assert list(r[1][:1]) == [7] and len(set(r[1])) == 3
+
+
+def test_ease_recovers_cooccurrence():
+    from encore.models import EASE
+    # items 1 and 2 always co-occur; user 3 has only item 1 -> item 2 should rank first
+    rows = [(1, 1, 0), (1, 2, 1), (2, 1, 2), (2, 2, 3), (4, 1, 4), (4, 2, 5), (3, 1, 6), (5, 3, 7)]
+    df = pl.DataFrame(rows, schema=["uid", "item_id", "timestamp"], orient="row")
+    m = EASE(n_top=3, lam=0.1, device="cpu").fit(df)
+    assert m.rank(np.array([3]), 1)[0, 0] == 2
+
+
+def test_replay_blend_and_seen_filter():
+    from encore.models import PersonalPopularity, ReplayBlend, SeenFilter
+    df = pl.DataFrame({"uid": [1, 1, 1, 2, 2, 2, 2], "item_id": [5, 5, 6, 7, 7, 8, 9], "timestamp": range(7)})
+    b = ReplayBlend(PersonalPopularity(0), Popularity(0), n_replay=1).fit(df)
+    assert list(b.rank(np.array([1]), 3)[0]) == [5, 7, 6]  # own top-1, then global order minus duplicates
+    f = SeenFilter(Popularity(0), overfetch=5).fit(df)
+    assert list(f.rank(np.array([1]), 2)[0]) == [7, 8]
+
+
+def test_sasrec_windows_and_forward():
+    torch = pytest.importorskip("torch")
+    from encore.sasrec import SASRec, make_windows
+    w = make_windows([np.arange(1, 8)], max_len=3)  # 7 items -> transitions covered once
+    assert w.shape[1] == 4 and list(w[0]) == [4, 5, 6, 7] and list(w[-1]) == [1, 2, 3, 4]
+    targets = np.concatenate([r[1:][r[:-1] > 0] for r in w])
+    assert sorted(targets) == list(range(2, 8))
+    m = SASRec(10, d=8, n_heads=2, max_len=5)
+    h = m(torch.tensor([[0, 0, 0, 3, 4]]))
+    assert torch.isfinite(h).all() and h.shape == (1, 5, 8)

@@ -126,3 +126,117 @@ class ALS:
             out[s : s + batch] = self.idx.items[ids]
         return out
 
+
+
+class EASE:
+    """EASE (Steck 2019) restricted to the `n_top` most-played train items; closed form, solved with torch.
+
+    B = I - P / diag(P), P = (X^T X + lambda I)^-1, X = user x top-item matrix (log-count weights).
+    Items outside the top set can never be recommended; coverage is still reported against all train items.
+    """
+
+    def __init__(self, n_top=20000, lam=500.0, weighting="log", device=None):
+        self.n_top, self.lam, self.weighting, self.device = n_top, lam, weighting, device
+
+    def fit(self, train: pl.DataFrame) -> "EASE":
+        import torch
+
+        dev = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.n_items = train["item_id"].n_unique()
+        top = train.group_by("item_id").agg(pl.len().alias("n")).sort(["n", "item_id"], descending=[True, False])
+        self.items = np.sort(top["item_id"].head(self.n_top).to_numpy())
+        sub = train.filter(pl.col("item_id").is_in(self.items.tolist()))
+        self.users = np.sort(train["uid"].unique().to_numpy())
+        agg = sub.group_by("uid", "item_id").agg(pl.len().alias("c"))
+        r = np.searchsorted(self.users, agg["uid"].to_numpy())
+        c = np.searchsorted(self.items, agg["item_id"].to_numpy())
+        v = agg["c"].to_numpy().astype(np.float32)
+        v = 1 + np.log(v) if self.weighting == "log" else np.ones_like(v)
+        self.X = sp.csr_matrix((v, (r, c)), shape=(len(self.users), len(self.items)), dtype=np.float32)
+        G = torch.from_numpy((self.X.T @ self.X).toarray()).to(dev)
+        G.diagonal().add_(self.lam)
+        P = torch.linalg.inv(G)
+        del G
+        d = P.diagonal().clone()
+        P.div_(-d[None, :])  # in place: peak GPU memory ~2 n_top^2 floats
+        P.diagonal().zero_()
+        self.B = P
+        self.dev = dev
+        return self
+
+    def rank(self, uids: np.ndarray, k: int, batch: int = 1024) -> np.ndarray:
+        import torch
+
+        rows = np.searchsorted(self.users, uids)
+        out = np.empty((len(uids), k), dtype=np.int64)
+        for s in range(0, len(rows), batch):
+            x = torch.from_numpy(self.X[rows[s : s + batch]].toarray()).to(self.dev)
+            idx = torch.topk(x @ self.B, k, dim=1).indices.cpu().numpy()
+            out[s : s + batch] = self.items[idx]
+        return out
+
+
+class Cached:
+    """A ranking produced earlier (saved by the runner as <name>_ranked.npz); fit() is a no-op."""
+
+    def __init__(self, path, n_items: int):
+        d = np.load(path)
+        self.uids, self.ranked, self.n_items = d["uids"], d["ranked"], n_items
+
+    def fit(self, train):
+        return self
+
+    def rank(self, uids, k):
+        return self.ranked[np.searchsorted(self.uids, uids), :k]
+
+
+class ReplayBlend:
+    """First `n_replay` slots from the user's own history (PersonalPopularity order), the rest from `base`."""
+
+    def __init__(self, replay: "PersonalPopularity", base, n_replay: int):
+        self.replay, self.base, self.n_replay = replay, base, n_replay
+
+    def fit(self, train):
+        self.replay.fit(train)
+        self.base.fit(train)
+        self.n_items = max(self.replay.n_items, self.base.n_items)
+        return self
+
+    def rank(self, uids, k):
+        rep = self.replay.rank(uids, k)
+        base = self.base.rank(uids, k)
+        out = np.empty((len(uids), k), dtype=np.int64)
+        for i, u in enumerate(uids):
+            own = [x for x in self.replay.hist.get(int(u), [])[: self.n_replay]]
+            seen = set(own)
+            rest = [x for x in base[i] if x not in seen]
+            merged = own + rest
+            if len(merged) < k:
+                seen |= set(rest)
+                merged += [x for x in rep[i] if x not in seen]
+            out[i] = merged[:k]
+        return out
+
+
+class SeenFilter:
+    """Wraps a model and drops items the user already interacted with in train (non-protocol variant)."""
+
+    def __init__(self, base, overfetch: int = 400):
+        self.base, self.overfetch = base, overfetch
+
+    def fit(self, train):
+        self.base.fit(train)
+        g = train.group_by("uid").agg(pl.col("item_id").unique())
+        self.seen = {u: set(v) for u, v in zip(g["uid"].to_list(), g["item_id"].to_list())}
+        self.n_items = self.base.n_items
+        return self
+
+    def rank(self, uids, k):
+        r = self.base.rank(uids, self.overfetch)
+        out = np.empty((len(uids), k), dtype=np.int64)
+        for i, u in enumerate(uids):
+            s = self.seen.get(int(u), set())
+            keep = [x for x in r[i] if x not in s][:k]
+            assert len(keep) == k, "overfetch too small"
+            out[i] = keep
+        return out

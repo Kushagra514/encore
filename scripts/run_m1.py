@@ -43,9 +43,9 @@ def log(*a):
 
 
 class Runner:
-    def __init__(self, quick: bool):
+    def __init__(self, quick: bool, tag: str = "m1"):
         self.quick = quick
-        tag = "m1_quick" if quick else "m1"
+        tag = f"{tag}_quick" if quick else tag
         self.rep = ROOT / "reports" / tag
         self.art = ROOT / "artifacts" / tag
         self._splits: dict = {}
@@ -86,6 +86,7 @@ class Runner:
         out.parent.mkdir(parents=True, exist_ok=True)
         (self.art / task).mkdir(parents=True, exist_ok=True)
         np.savez_compressed(self.art / task / f"{name}.npz", uids=np.array(sorted(tg)), **pu)
+        np.savez_compressed(self.art / task / f"{name}_ranked.npz", uids=uids, ranked=ranked.astype(np.int64))
         out.write_text(json.dumps(res, indent=2))
         log(f"{task}/{name}: {TUNE_METRIC}={res['metrics'][TUNE_METRIC]['mean']:.4f} "
             f"ndcg@10={res['metrics']['ndcg@10']['mean']:.4f} fit {t_fit:.0f}s")
