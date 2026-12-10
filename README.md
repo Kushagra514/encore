@@ -7,7 +7,8 @@ last day, test on the last day), so no model ever sees the future.
 The question: on real streaming logs, how much does each step up in model complexity buy over
 "just recommend what is popular right now", and how sure can we be about the gap?
 
-> Status: work in progress. Numbers below are filled in only after a run finishes; see the status table.
+> Status: milestones 1–2 done, SASRec (milestone 3) training. All numbers below come from finished runs;
+> full tables with every metric are in [`reports/results.md`](reports/results.md).
 
 ## Data
 
@@ -66,77 +67,134 @@ test day has only 1,301 users, so its confidence intervals will be wide.
 
 ## Models
 
-| Tier | Model | Why it's here |
+| Tier | Model | Notes |
 |---|---|---|
-| B0 | Global popularity, time-decayed (decay window tuned on validation) | the protocol's reference baseline |
-| B0′ | Personal popularity: the user's own most-played tracks, time-decayed, backfilled with B0 | 68% of listen+ targets are replays, so this is the real bar |
-| B1 | Implicit ALS (`implicit` library, CPU) | classic matrix factorisation |
-| B2 | Item-kNN or EASE on the top-N item catalogue | strong non-neural baseline in recent recsys papers |
-| M1 | SASRec (self-attention over the user's last listens) | the main model; trained only if it fits the CPU/RAM budget |
+| B0 | Global popularity, time-decayed | decay window tuned on validation; the protocol's reference baseline |
+| B0′ | **Personal popularity ("replay")**: the user's own most-played tracks, time-decayed, backfilled with B0 | added after the profile: 68% of listen+ targets are replays |
+| B1 | Implicit ALS (`implicit`, CPU) | grid over factors × alpha, 15 iterations, log-count confidence |
+| B2 | EASE on the 15,000 most-played items (closed form on the GPU) | 20k items needs ~4.5 GB for the inverse, more than the 6 GB card leaves |
+| B3 | Replay + model blend | first *n* slots from replay, the rest from ALS or EASE; *n* tuned on validation |
+| M1 | SASRec: 2 causal self-attention blocks over the last 200 listen+ events | sampled softmax (4,096 unigram negatives, logQ-corrected); vocabulary = items with ≥ 3 train events (352k of 628k) |
 
-## Constraints (and why some choices look conservative)
+## Results (test day)
 
-- CPU only (no working GPU driver on this laptop right now).
+Mean over test users, 95% bootstrap CI over users. Seeded models: mean ± sd over 5 seeds. "Δ vs ref" is a
+paired bootstrap over the same users (the reference is replay for listen+, popularity for like).
+
+### listen+ (4,599 test users)
+
+| model | NDCG@10 | NDCG@100 | Recall@100 | Coverage@100 | Δ NDCG@100 vs replay |
+|---|---|---|---|---|---|
+| Popularity (decayed, 2 h) | 0.0250 [0.0227, 0.0273] | 0.0313 [0.0293, 0.0334] | 0.0486 | 0.0002 | −0.185 |
+| ALS (512 f, α=1), 5 seeds | 0.0437 ± 0.0002 | 0.0722 ± 0.0002 | 0.1177 | 0.0457 | −0.144 |
+| EASE (15k items, λ=100) | 0.0975 [0.0922, 0.1024] | 0.1276 [0.1233, 0.1319] | 0.1894 | 0.0238 | −0.088 |
+| **Replay** (decayed, 24 h) | **0.2108** [0.2022, 0.2190] | 0.2158 [0.2085, 0.2230] | 0.2688 | 0.2570 | reference |
+| Replay + EASE (70 replay slots) | 0.2108 (same top-10) | **0.2207** [0.2135, 0.2275] | **0.2800** | 0.2115 | **+0.0049 [+0.0038, +0.0059]** |
+| SASRec | training | | | | |
+
+### like (1,301 test users)
+
+| model | NDCG@10 | NDCG@100 | Recall@100 | Coverage@100 | Δ NDCG@10 vs popularity |
+|---|---|---|---|---|---|
+| **Popularity (decayed, 3 h)** | **0.0227** [0.0169, 0.0292] | **0.0306** [0.0247, 0.0375] | 0.0651 | 0.0006 | reference |
+| Replay | 0.0113 [0.0072, 0.0159] | 0.0197 | 0.0550 | 0.6117 | −0.0114 [−0.0192, −0.0036] |
+| ALS, 5 seeds | 0.0071 ± 0.0006 | 0.0194 ± 0.0008 | 0.0627 | 0.1363 | −0.0146 [−0.0218, −0.0076] |
+| EASE (10k items) | 0.0069 [0.0041, 0.0103] | 0.0194 | 0.0651 | 0.0540 | −0.0157 [−0.0230, −0.0090] |
+| EASE, already-liked removed † | 0.0084 | 0.0227 | 0.0722 | 0.0509 | −0.0142 [−0.0215, −0.0073] |
+
+† Not part of the Yambda protocol; shown because only 3% of test likes are re-likes.
+
+### Does the pipeline reproduce the paper?
+
+Yes, for the baselines both share ([`reports/paper_check.md`](reports/paper_check.md), paper v2 Tables 6–7):
+decayed popularity on listen+ gets NDCG@10 0.0250 here vs 0.0260 in the paper, and ALS gets 0.0381 (M1 grid)
+vs 0.0407. The paper's best 50M listen+ model is ItemKNN at 0.0781, and its (untuned) SASRec gets 0.0748.
+
+### What the results say
+
+1. **On listen+, "play the user's favourites from the last day or so" beats every learned model by a wide
+   margin** (NDCG@10 0.211 vs 0.098 for the best collaborative model, EASE; ~2.7× the paper's best 50M number).
+   The paper reports no such baseline. Two thirds of test-day listens are replays, so this is expected
+   once the data profile is in hand, but it changes what "beating the baseline" should mean here.
+2. **Collaborative models help only around the replay list, not instead of it.** Filling the slots after the
+   user's top-70 replays with EASE adds +0.0049 NDCG@100 and +0.011 Recall@100 (paired CIs exclude zero);
+   the top-10 is unchanged because validation chose ≥ 10 replay slots.
+3. **On like, nothing beats time-decayed global popularity.** With 1,301 test users and 3% re-likes, ALS and
+   EASE are significantly worse at NDCG@10; removing already-liked tracks helps EASE a little but not enough.
+4. ALS and EASE both chose values at the edge of their grids (ALS: most factors, smallest alpha; EASE: smallest
+   λ and largest item set the GPU allows), so both are probably slightly under-tuned. That does not change
+   the ordering: the gaps to replay are 10–30× the plausible tuning headroom.
+
+## Constraints
+
 - RAM: 14 GB total, ~5 GB usable for one job. Every heavy step runs as a `systemd-run --user` unit with
-  `MemoryMax=6G`, one at a time, and is resumable (each stage writes its output and is skipped if it
-  already exists).
+  `MemoryHigh=5G, MemoryMax=6G, MemorySwapMax=0`, one at a time, and is resumable (each result is a file;
+  existing files are skipped; SASRec checkpoints every epoch). Peak RSS so far: 4.3 GB (EASE).
+- GPU: RTX 3050 Laptop, 6 GB. Used for EASE and SASRec (`.venv-gpu`, system CUDA torch on Python 3.14);
+  ALS runs on CPU in `.venv` (Python 3.12, because `implicit` has no 3.14 wheels).
+
+## Reproduce
+
+```bash
+scripts/download.sh                                   # 380 MB
+.venv/bin/python scripts/profile_data.py
+.venv/bin/python scripts/run_m1.py                    # popularity, replay, ALS
+.venv/bin/python scripts/run_m2.py --part als         # wider ALS grid (+ rankings for blends)
+.venv-gpu/bin/python scripts/run_m2.py --part ease
+.venv-gpu/bin/python scripts/run_m2.py --part blend
+.venv-gpu/bin/python scripts/run_m3.py                # SASRec
+.venv/bin/python scripts/report.py                    # -> reports/results.md
+.venv/bin/python -m pytest                            # 13 tests
+```
+
+Every script accepts `--quick` (500-user sample) for a smoke test.
 
 ## Repo layout
 
 ```
-encore/        python package: data loading, split, metrics, models
-scripts/       download, profiling, pipeline runner
-tests/         unit tests (split boundaries, metric values on hand-made examples)
-reports/       JSON results and the data profile (committed)
-data/          raw parquet + cached splits (git-ignored)
+encore/        data loading + split, metrics, baselines (models.py), SASRec (sasrec.py)
+scripts/       download, profile, milestone runners, report, systemd queue scripts
+tests/         unit tests: split boundaries, metric values on hand-made cases, models
+reports/       results JSON per run, results.md, data profile, paper check (committed)
+data/, artifacts/, logs/   raw parquet, per-user metric arrays + rankings, logs (git-ignored)
 ```
 
 ## Status
 
 | Milestone | State | Notes |
 |---|---|---|
-| Scope + README plan | done | this file |
-| Data download | done | 5 files, 380 MB |
-| Data profile | done | table above; peak 0.77 GB |
-| M1: loader, temporal split, metrics, popularity, personal popularity, ALS | queued | code + 10 unit tests done; 500-user smoke run passed (0.46 GB peak); full run queued as `encore-m1`, starts when Downshift finishes |
-| M2: item-kNN / EASE, paired bootstrap table | – | |
-| M3: SASRec | – | |
+| Scope, download, profile | done | 380 MB; profile peak 0.77 GB |
+| M1: split, metrics, popularity, replay, ALS | done | `reports/m1/`; baselines match the paper |
+| M2: EASE, wider ALS grid, replay blends, seen-filtered likes | done | `reports/m2/` |
+| M3: SASRec (GPU) | running | `encore-m23` service, log `logs/m23.log`; ~110 s/epoch on listen+ |
 
-## Morning summary (2026-12-10, written overnight)
+## Morning summary (2026-12-10)
 
-**Decided**
-- Yambda-50M flat files only (380 MB). Evaluation copies Yambda's own benchmark code: global
-  temporal split, 30-min gap, 1-day validation for tuning, 1-day test, NDCG/Recall/Coverage with their
-  fixed definitions, seen items not filtered. 5 seeds for stochastic models; user-level bootstrap CIs;
-  paired bootstrap for model gaps.
-- `implicit` ALS on CPU in a Python 3.12 venv (Python 3.14 has no `implicit` wheels).
-- Added **personal popularity** after the profile showed 68% of test listens are replays.
-  On the 500-user smoke sample it scored NDCG@10 ≈ 0.21 vs ≈ 0.02 for both global popularity and ALS
-  (sample numbers only, 230 users; full numbers will come from `reports/m1/summary.md`).
-- Grids widened after the smoke run hit their edges: decay window up to 30 days; ALS factors
-  {64,128,256} × alpha {3,10,30}, regularization 0.01 (it made no difference on the sample), 15 iterations.
+**Decided overnight**
+- Yambda-50M flat files only; evaluation copied from Yambda's benchmark code (global temporal split, 30-min gap,
+  1-day validation, 1-day test; NDCG/Recall/Coverage with their fixed definitions; seen items not filtered).
+- Added the replay baseline after the profile; it turned out to be the headline result.
+- ALS on CPU (`implicit`, Python 3.12 venv); EASE and SASRec on the GPU once it came back (the Downshift
+  session reported the driver working after 05:30).
+- EASE capped at 15k items by GPU memory; grids widened twice when the chosen value sat on an edge.
 
-**Not done / needs you**
-- The GitHub repo `Kushagra514/encore` is **not created yet**: the overnight session was not permitted
-  to create a public repo. All commits are local on `main`. To publish:
-  `gh repo create Kushagra514/encore --public --source ~/encore --push`
-- Milestone 1 has not run on the full data yet. It is queued behind `downshift-pipeline`
-  (`systemctl --user status encore-m1`, log `logs/m1.log`). If the desktop crashed overnight, restart it;
-  finished steps are skipped:
-  `systemd-run --user --unit=encore-m1 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m1.sh`
+**Needs you**
+- The GitHub repo `Kushagra514/encore` is **not created**: the session was not permitted to create a public
+  repo. All commits are local on `main`. To publish: `gh repo create Kushagra514/encore --public --source ~/encore --push`
+- If the desktop crashed, resume milestones 2–3 with (finished steps are skipped):
+  `systemd-run --user --unit=encore-m23 -p MemoryHigh=5G -p MemoryMax=6G -p MemorySwapMax=0 --working-directory=$HOME/encore $HOME/encore/scripts/queue_m2_m3.sh`
 
 **Stacked for later**
-1. Paste `reports/m1/summary.md` into this README and check its numbers against the Yambda paper's 50M table.
-2. M2: EASE / item-kNN on the top-N items (the full 631k-item EASE is impossible in RAM), and a
-   "replay + ALS" blend for listens (personal history first, model for the new-track slots).
-3. A *likes* variant that filters already-liked items (3% re-like rate), reported separately from the protocol number.
-4. M3: SASRec on CPU (last 200 listens per user, ~630k-item softmax → sampled softmax or
-   restricted catalogue); check memory with a 500-user run first.
-5. Use dislikes/unlikes as negatives; audio embeddings (13.8 GB file) only via a streamed top-N-item subset.
+1. SASRec + replay blend, and SASRec with the seen filter on likes (once M3 finishes).
+2. Item-kNN (the paper's best 50M baseline) for a like-for-like comparison with EASE.
+3. Tune ALS/EASE past their grid edges (ALS > 512 factors; EASE > 15k items needs a CPU solve or float16).
+4. A second test day (shift the split back one day) to see day-to-day variance, which the user bootstrap ignores.
+5. Dislikes/unlikes as negatives; audio embeddings (13.8 GB) via a streamed top-N-item subset.
 
-## Limitations (known up front)
+## Limitations
 
-- One dataset, one test day. A single global split is honest about time but gives one draw of
-  "tomorrow"; the bootstrap covers user sampling, not day-to-day variation.
-- 10,000 users is the smallest Yambda scale; rankings of models can change at 500M/5B (the paper shows
-  this for some baselines).
+- One dataset, one test day. The bootstrap covers user sampling, not day-to-day variation.
+- 10,000 users is the smallest Yambda scale; model rankings can change at 500M/5B.
+- Replay wins partly because the protocol doesn't filter seen items and test is one day after train;
+  a product that wants discovery would score models on new-to-user items only (not done here).
+- Hyperparameters are tuned on a single validation day with small grids (not Optuna as in the paper).
